@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { Platform } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import * as AuthSession from "expo-auth-session";
 import * as WebBrowser from "expo-web-browser";
@@ -49,10 +50,13 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
 
   const discovery = AuthSession.useAutoDiscovery(appConfig.oidcAuthority);
-  const redirectUri = AuthSession.makeRedirectUri({
-    scheme: "heapcare",
-    path: "auth/callback",
-  });
+  const redirectUri =
+    Platform.OS === "web" && typeof window !== "undefined"
+      ? `${window.location.origin}/auth/callback`
+      : AuthSession.makeRedirectUri({
+          scheme: "heapcare",
+          path: "auth/callback",
+        });
 
   const [request, response, promptAsync] = AuthSession.useAuthRequest(
     {
