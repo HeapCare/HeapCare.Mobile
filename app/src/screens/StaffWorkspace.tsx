@@ -13,10 +13,12 @@ import {
   listInvoices,
   listPatients,
   listQueue,
+  transitionQueueEntry,
   type AppointmentItemSummary,
   type InvoiceItemSummary,
   type PatientItemSummary,
   type QueueItemSummary,
+  type QueueTransitionAction,
 } from "../api/heapcareApi";
 import type { StoredSession } from "../auth/tokenStorage";
 import {
@@ -58,6 +60,7 @@ export function StaffWorkspace({
 }: StaffWorkspaceProps) {
   const { isTablet } = useResponsiveLayout();
   const [loading, setLoading] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [selectedPatient, setSelectedPatient] = useState<PatientItemSummary | null>(
@@ -132,6 +135,51 @@ export function StaffWorkspace({
     );
   }, [patients, search]);
 
+  const nextStatusForAction: Record<QueueTransitionAction, string> = {
+    call: "Called",
+    recall: "Waiting",
+    start: "InProgress",
+    complete: "Completed",
+  };
+
+  const handleQueueAction = async (
+    item: QueueItemSummary,
+    action: QueueTransitionAction
+  ) => {
+    setError(null);
+    if (isDemoMode || !session || !session.hospitalId) {
+      setQueue((prev) =>
+        prev.map((q) =>
+          q.id === item.id ? { ...q, status: nextStatusForAction[action] } : q
+        )
+      );
+      return;
+    }
+
+    setBusyId(item.id);
+    try {
+      const updated = await transitionQueueEntry(
+        session,
+        session.hospitalId,
+        item.id,
+        action
+      );
+      setQueue((prev) =>
+        prev.map((q) =>
+          q.id === item.id
+            ? { ...q, ...updated, status: updated.status || nextStatusForAction[action] }
+            : q
+        )
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not update queue status."
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const totalCollected = useMemo(
     () => invoices.reduce((sum, i) => sum + Math.max(0, i.totalAmount - i.balanceDue), 0),
     [invoices]
@@ -200,21 +248,74 @@ export function StaffWorkspace({
               </View>
             </View>
           }
-          renderItem={({ item }) => (
-            <View style={styles.card}>
-              <View style={styles.tokenCircle}>
-                <Text style={styles.tokenText}>#{item.tokenNumber}</Text>
+          renderItem={({ item }) => {
+            const isBusy = busyId === item.id;
+            const status = item.status.toLowerCase();
+            return (
+              <View style={styles.queueCard}>
+                <View style={styles.cardRow}>
+                  <View style={styles.tokenCircle}>
+                    <Text style={styles.tokenText}>#{item.tokenNumber}</Text>
+                  </View>
+                  <View style={styles.cardBody}>
+                    <Text style={styles.cardTitle}>{item.patientName}</Text>
+                    <Text style={styles.cardMeta}>
+                      {item.departmentName}
+                      {item.checkedInAt ? ` · ${item.checkedInAt}` : ""}
+                    </Text>
+                  </View>
+                  <StatusPill label={item.status} />
+                </View>
+
+                {(status === "waiting" || status === "called" || status === "inprogress") && (
+                  <View style={styles.actionRow}>
+                    {status === "waiting" && (
+                      <Pressable
+                        disabled={isBusy}
+                        style={[styles.actionBtn, styles.actionPrimary]}
+                        onPress={() => void handleQueueAction(item, "call")}
+                      >
+                        <Text style={styles.actionPrimaryText}>
+                          {isBusy ? "Calling..." : "Call Next"}
+                        </Text>
+                      </Pressable>
+                    )}
+                    {status === "called" && (
+                      <>
+                        <Pressable
+                          disabled={isBusy}
+                          style={[styles.actionBtn, styles.actionPrimary]}
+                          onPress={() => void handleQueueAction(item, "start")}
+                        >
+                          <Text style={styles.actionPrimaryText}>
+                            {isBusy ? "Starting..." : "Start Visit"}
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          disabled={isBusy}
+                          style={[styles.actionBtn, styles.actionSecondary]}
+                          onPress={() => void handleQueueAction(item, "recall")}
+                        >
+                          <Text style={styles.actionSecondaryText}>Return</Text>
+                        </Pressable>
+                      </>
+                    )}
+                    {status === "inprogress" && (
+                      <Pressable
+                        disabled={isBusy}
+                        style={[styles.actionBtn, styles.actionPrimary]}
+                        onPress={() => void handleQueueAction(item, "complete")}
+                      >
+                        <Text style={styles.actionPrimaryText}>
+                          {isBusy ? "Saving..." : "Complete"}
+                        </Text>
+                      </Pressable>
+                    )}
+                  </View>
+                )}
               </View>
-              <View style={styles.cardBody}>
-                <Text style={styles.cardTitle}>{item.patientName}</Text>
-                <Text style={styles.cardMeta}>
-                  {item.departmentName}
-                  {item.checkedInAt ? ` · ${item.checkedInAt}` : ""}
-                </Text>
-              </View>
-              <StatusPill label={item.status} />
-            </View>
-          )}
+            );
+          }}
           ListEmptyComponent={
             <Text style={styles.emptyText}>No walk-in queue entries right now.</Text>
           }
@@ -386,6 +487,35 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
   },
+  queueCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 14,
+    gap: 10,
+  },
+  cardRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  actionRow: {
+    flexDirection: "row",
+    gap: 8,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingTop: 10,
+  },
+  actionBtn: {
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 8,
+  },
+  actionPrimary: { backgroundColor: colors.teal },
+  actionPrimaryText: { color: colors.navyDeep, fontSize: 12.5, fontWeight: "800" },
+  actionSecondary: {
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  actionSecondaryText: { color: colors.text, fontSize: 12.5, fontWeight: "700" },
   cardSelected: { borderColor: colors.tealDark, backgroundColor: colors.tealSoft },
   tokenCircle: {
     width: 46,

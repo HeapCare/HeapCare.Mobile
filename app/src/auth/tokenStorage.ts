@@ -1,20 +1,10 @@
 import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
+import type { StoredSession } from "./sessionTypes";
+
+export type { StoredSession } from "./sessionTypes";
 
 const SESSION_KEY = "heapcare_mobile_session_v1";
-
-export interface StoredSession {
-  accessToken: string;
-  refreshToken?: string;
-  expiresAtMs: number;
-  subject: string;
-  email: string;
-  emailVerified: boolean;
-  tenantId: string;
-  hospitalId?: string;
-  roles: string[];
-  displayName: string;
-}
 
 let memoryFallback: string | null = null;
 

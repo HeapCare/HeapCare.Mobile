@@ -1,5 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
+  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -7,7 +8,14 @@ import {
   Text,
   View,
 } from "react-native";
-import type { PortalPreferences } from "../api/heapcareApi";
+import {
+  ApiError,
+  listPatientPortalAppointments,
+  requestPatientPortalLink,
+  updatePatientPortalPreferences,
+  type PortalAppointmentItem,
+  type PortalPreferences,
+} from "../api/heapcareApi";
 import type { StoredSession } from "../auth/tokenStorage";
 import { previewPortalAppointments } from "../data/previewData";
 import { colors } from "../theme/tokens";
@@ -28,10 +36,19 @@ const LOCALES: Array<{ value: PortalPreferences["preferredLocale"]; label: strin
 
 export function PatientWorkspace({
   activeTab,
+  session,
   isDemoMode,
 }: PatientWorkspaceProps) {
+  const [visits, setVisits] = useState<PortalAppointmentItem[]>(
+    isDemoMode ? previewPortalAppointments : []
+  );
+  const [loading, setLoading] = useState(false);
+  const [activationNotice, setActivationNotice] = useState<string | null>(null);
   const [linkRequested, setLinkRequested] = useState(false);
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [linkMessage, setLinkMessage] = useState<string | null>(null);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
+  const [savingPrefs, setSavingPrefs] = useState(false);
   const [prefs, setPrefs] = useState<PortalPreferences>({
     appointmentReminders: true,
     labResultReadyAlerts: true,
@@ -39,12 +56,106 @@ export function PatientWorkspace({
     dpdpConsentAccepted: false,
   });
 
-  const handleSavePrefs = () => {
-    if (!prefs.dpdpConsentAccepted) {
-      setSavedMessage("Please accept DPDP privacy consent before saving notification preferences.");
+  useEffect(() => {
+    if (activeTab !== "visits") return;
+    if (isDemoMode || !session || !session.hospitalId || !session.subject) {
+      setVisits(previewPortalAppointments);
+      setActivationNotice(null);
       return;
     }
-    setSavedMessage("Notification preferences saved.");
+
+    let cancelled = false;
+    setLoading(true);
+    setActivationNotice(null);
+
+    void listPatientPortalAppointments(session, session.hospitalId, session.subject)
+      .then((items) => {
+        if (!cancelled) setVisits(items);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        if (err instanceof ApiError && err.isActivationGated) {
+          setActivationNotice(
+            "Patient portal live access is currently activation-gated for this hospital (M23). Preview data is shown below."
+          );
+          setVisits(previewPortalAppointments);
+        } else {
+          setActivationNotice(
+            err instanceof Error ? err.message : "Could not load upcoming visits."
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, isDemoMode, session]);
+
+  const handleRequestLink = async () => {
+    setLinkMessage(null);
+    if (isDemoMode || !session || !session.hospitalId) {
+      setLinkRequested(true);
+      setLinkMessage("Preview request recorded. In production, hospital staff review link requests before enabling access.");
+      return;
+    }
+
+    setLinkBusy(true);
+    try {
+      await requestPatientPortalLink(session, session.hospitalId, {
+        patientId: session.subject,
+        channel: "App",
+      });
+      setLinkRequested(true);
+      setLinkMessage("Link request submitted to the hospital registration desk.");
+    } catch (err) {
+      if (err instanceof ApiError && err.isActivationGated) {
+        setLinkMessage("Patient portal linking is currently activation-gated for this hospital (HTTP 409).");
+      } else {
+        setLinkMessage(err instanceof Error ? err.message : "Could not submit link request.");
+      }
+    } finally {
+      setLinkBusy(false);
+    }
+  };
+
+  const handleSavePrefs = async () => {
+    if (!prefs.dpdpConsentAccepted) {
+      setSavedMessage(
+        "Please accept DPDP privacy consent before saving notification preferences."
+      );
+      return;
+    }
+
+    if (isDemoMode || !session || !session.hospitalId) {
+      setSavedMessage("Notification preferences saved (preview mode).");
+      return;
+    }
+
+    setSavingPrefs(true);
+    try {
+      await updatePatientPortalPreferences(
+        session,
+        session.hospitalId,
+        session.subject,
+        prefs
+      );
+      setSavedMessage("Notification preferences saved.");
+    } catch (err) {
+      if (err instanceof ApiError && err.isActivationGated) {
+        setSavedMessage(
+          "Preferences cannot be saved yet because the patient portal gate is closed (HTTP 409)."
+        );
+      } else {
+        setSavedMessage(
+          err instanceof Error ? err.message : "Could not save preferences."
+        );
+      }
+    } finally {
+      setSavingPrefs(false);
+    }
   };
 
   return (
@@ -58,19 +169,35 @@ export function PatientWorkspace({
               : "Synced securely from your linked hospital profile"}
           </Text>
 
-          {previewPortalAppointments.map((visit) => (
-            <View key={visit.appointmentId} style={styles.card}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.cardTitle}>{visit.departmentName}</Text>
-                <Text style={styles.cardMeta}>
-                  {new Date(visit.startsAtUtc).toLocaleString()}
-                </Text>
-              </View>
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>{visit.status}</Text>
-              </View>
+          {activationNotice && (
+            <View style={styles.noticeBox}>
+              <Text style={styles.noticeText}>{activationNotice}</Text>
             </View>
-          ))}
+          )}
+
+          {loading ? (
+            <ActivityIndicator
+              size="large"
+              color={colors.tealDark}
+              style={{ marginTop: 28 }}
+            />
+          ) : visits.length === 0 ? (
+            <Text style={styles.emptyText}>No upcoming visits found.</Text>
+          ) : (
+            visits.map((visit) => (
+              <View key={visit.appointmentId} style={styles.card}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.cardTitle}>{visit.departmentName}</Text>
+                  <Text style={styles.cardMeta}>
+                    {new Date(visit.startsAtUtc).toLocaleString()}
+                  </Text>
+                </View>
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>{visit.status}</Text>
+                </View>
+              </View>
+            ))
+          )}
         </>
       )}
 
@@ -87,16 +214,21 @@ export function PatientWorkspace({
             </Text>
             <Text style={styles.panelText}>
               {linkRequested
-                ? "Your hospital registration desk will verify your identity before enabling live medical record access. (Module M23 activation-gated in production.)"
+                ? "Your hospital registration desk will verify your identity before enabling live medical record access."
                 : "HeapCare verifies your hospital identity separately before linking appointments, lab alerts, or prescription summaries."}
             </Text>
+            {linkMessage && <Text style={styles.statusMsg}>{linkMessage}</Text>}
             <Pressable
-              style={[styles.primaryBtn, linkRequested && styles.btnMuted]}
-              disabled={linkRequested}
-              onPress={() => setLinkRequested(true)}
+              style={[styles.primaryBtn, (linkRequested || linkBusy) && styles.btnMuted]}
+              disabled={linkRequested || linkBusy}
+              onPress={() => void handleRequestLink()}
             >
               <Text style={styles.primaryBtnText}>
-                {linkRequested ? "Request Submitted" : "Request Hospital Link"}
+                {linkBusy
+                  ? "Submitting..."
+                  : linkRequested
+                  ? "Request Submitted"
+                  : "Request Hospital Link"}
               </Text>
             </Pressable>
           </View>
@@ -192,8 +324,14 @@ export function PatientWorkspace({
               </Text>
             )}
 
-            <Pressable style={styles.primaryBtn} onPress={handleSavePrefs}>
-              <Text style={styles.primaryBtnText}>Save Preferences</Text>
+            <Pressable
+              style={[styles.primaryBtn, savingPrefs && styles.btnMuted]}
+              disabled={savingPrefs}
+              onPress={() => void handleSavePrefs()}
+            >
+              <Text style={styles.primaryBtnText}>
+                {savingPrefs ? "Saving..." : "Save Preferences"}
+              </Text>
             </Pressable>
           </View>
         </>
@@ -206,6 +344,13 @@ const styles = StyleSheet.create({
   content: { padding: 18, gap: 12, paddingBottom: 36 },
   pageTitle: { fontSize: 22, fontWeight: "800", color: colors.text },
   pageSub: { fontSize: 13, color: colors.textMuted, marginBottom: 4 },
+  noticeBox: {
+    backgroundColor: colors.warningBg,
+    borderRadius: 10,
+    padding: 12,
+  },
+  noticeText: { color: colors.warningText, fontSize: 12.5, lineHeight: 18 },
+  emptyText: { textAlign: "center", color: colors.textMuted, marginTop: 28, fontSize: 14 },
   card: {
     backgroundColor: colors.surface,
     borderRadius: 12,
