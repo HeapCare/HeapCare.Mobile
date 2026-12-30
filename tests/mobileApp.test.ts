@@ -7,7 +7,7 @@ import {
   updatePatientPortalPreferences,
 } from "../app/src/api/heapcareApi.js";
 import { detectDefaultWorkspace, parseJwtClaims } from "../app/src/auth/jwt.js";
-import type { StoredSession } from "../app/src/auth/tokenStorage.js";
+import type { StoredSession } from "../app/src/auth/sessionTypes.js";
 
 const sampleSession: StoredSession = {
   accessToken: "eyJhbGciOiJub25lIn0.eyJzdWIiOiJ1c2VyLTEifQ.",

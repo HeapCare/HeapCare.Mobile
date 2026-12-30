@@ -1,5 +1,5 @@
 import { appConfig } from "../config/env";
-import type { StoredSession } from "../auth/tokenStorage";
+import type { StoredSession } from "../auth/sessionTypes.js";
 
 export interface TenantContextSummary {
   tenantId: string;
