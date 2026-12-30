@@ -168,6 +168,47 @@ export async function listInvoices(
   return Array.isArray(res) ? res : res.items ?? [];
 }
 
+export type QueueTransitionAction = "call" | "recall" | "start" | "complete";
+
+export interface PortalLinkRequestInput {
+  patientId: string;
+  channel: "App" | "Web";
+}
+
+export interface PortalLinkRequestSummary {
+  id: string;
+  hospitalId: string;
+  patientId: string;
+  channel: string;
+  status: string;
+  createdAtUtc: string;
+}
+
+export async function transitionQueueEntry(
+  session: StoredSession,
+  hospitalId: string,
+  queueEntryId: string,
+  action: QueueTransitionAction
+): Promise<QueueItemSummary> {
+  return fetchJson<QueueItemSummary>(
+    `/api/v1/hospitals/${encodeURIComponent(hospitalId)}/queue/${encodeURIComponent(queueEntryId)}/${encodeURIComponent(action)}`,
+    session,
+    { method: "POST", tenantId: session.tenantId, body: {} }
+  );
+}
+
+export async function requestPatientPortalLink(
+  session: StoredSession,
+  hospitalId: string,
+  input: PortalLinkRequestInput
+): Promise<PortalLinkRequestSummary> {
+  return fetchJson<PortalLinkRequestSummary>(
+    `/api/v1/hospitals/${encodeURIComponent(hospitalId)}/portal/link-requests`,
+    session,
+    { method: "POST", tenantId: session.tenantId, body: input }
+  );
+}
+
 export async function listPatientPortalAppointments(
   session: StoredSession,
   hospitalId: string,
