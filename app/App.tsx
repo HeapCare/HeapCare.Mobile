@@ -49,7 +49,10 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
 
   const discovery = AuthSession.useAutoDiscovery(appConfig.oidcAuthority);
-  const redirectUri = AuthSession.makeRedirectUri({ scheme: "heapcare" });
+  const redirectUri = AuthSession.makeRedirectUri({
+    scheme: "heapcare",
+    path: "auth/callback",
+  });
 
   const [request, response, promptAsync] = AuthSession.useAuthRequest(
     {
