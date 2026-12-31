@@ -17,6 +17,7 @@ import {
   type StoredSession,
 } from "./src/auth/tokenStorage";
 import { ResponsiveShell, type NavTab } from "./src/components/ResponsiveShell";
+import { SplashLoader } from "./src/components/SplashLoader";
 import { appConfig } from "./src/config/env";
 import { LoginScreen } from "./src/screens/LoginScreen";
 import {
@@ -46,6 +47,7 @@ export default function App() {
   const [workspace, setWorkspace] = useState<WorkspaceMode>("staff");
   const [staffTab, setStaffTab] = useState<StaffTabKey>("queue");
   const [patientTab, setPatientTab] = useState<PatientTabKey>("visits");
+  const [booting, setBooting] = useState(true);
   const [loading, setLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -69,11 +71,13 @@ export default function App() {
   );
 
   useEffect(() => {
-    void loadStoredSession().then((stored) => {
+    const minDelay = new Promise((resolve) => setTimeout(resolve, 900));
+    void Promise.all([loadStoredSession(), minDelay]).then(([stored]) => {
       if (stored) {
         setSession(stored);
         setWorkspace(detectDefaultWorkspace(stored.roles));
       }
+      setBooting(false);
     });
   }, []);
 
@@ -171,6 +175,24 @@ export default function App() {
     setIsDemoMode(false);
     setAuthError(null);
   };
+
+  if (booting) {
+    return (
+      <SafeAreaProvider>
+        <StatusBar style="light" />
+        <SplashLoader message="Preparing your hospital workspace..." />
+      </SafeAreaProvider>
+    );
+  }
+
+  if (loading && !session && !isDemoMode) {
+    return (
+      <SafeAreaProvider>
+        <StatusBar style="light" />
+        <SplashLoader message="Signing in securely..." />
+      </SafeAreaProvider>
+    );
+  }
 
   if (!session && !isDemoMode) {
     return (
