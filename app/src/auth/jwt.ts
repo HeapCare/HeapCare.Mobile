@@ -51,6 +51,7 @@ const STAFF_ROLE_HINTS = [
   "hospitaladmin",
   "doctor",
   "clinician",
+  "clinicaluser",
   "nurse",
   "pharmacist",
   "patientregistrar",
