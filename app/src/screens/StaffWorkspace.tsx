@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -711,96 +713,115 @@ export function StaffWorkspace({
 
       {/* Add Walk-in Token Modal */}
       <Modal visible={addWalkinOpen} transparent animationType="fade">
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalSheet}>
-            <Text style={styles.modalTitle}>Add Walk-in Patient</Text>
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Patient full name"
-              placeholderTextColor={colors.textSoft}
-              value={walkinName}
-              onChangeText={setWalkinName}
-            />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Department (e.g. General Medicine)"
-              placeholderTextColor={colors.textSoft}
-              value={walkinDept}
-              onChangeText={setWalkinDept}
-            />
-            <View style={styles.modalBtnRow}>
-              <Pressable
-                style={[styles.actionBtn, styles.actionSecondary, { flex: 1, alignItems: "center" }]}
-                onPress={() => setAddWalkinOpen(false)}
-              >
-                <Text style={styles.actionSecondaryText}>Cancel</Text>
-              </Pressable>
-              <Pressable
-                style={[styles.actionBtn, styles.actionPrimary, { flex: 1, alignItems: "center" }]}
-                onPress={handleAddWalkin}
-              >
-                <Text style={styles.actionPrimaryText}>Issue Token</Text>
-              </Pressable>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={styles.modalBackdrop}
+        >
+          <ScrollView
+            contentContainerStyle={styles.modalScroll}
+            keyboardShouldPersistTaps="handled"
+            bounces={false}
+          >
+            <View style={styles.modalSheet}>
+              <Text style={styles.modalTitle}>Add Walk-in Patient</Text>
+              <TextInput
+                style={styles.searchInput}
+                placeholder="Patient full name"
+                placeholderTextColor={colors.textSoft}
+                value={walkinName}
+                onChangeText={setWalkinName}
+              />
+              <TextInput
+                style={styles.searchInput}
+                placeholder="Department (e.g. General Medicine)"
+                placeholderTextColor={colors.textSoft}
+                value={walkinDept}
+                onChangeText={setWalkinDept}
+              />
+              <View style={styles.modalBtnRow}>
+                <Pressable
+                  style={[styles.actionBtn, styles.actionSecondary, { flex: 1, alignItems: "center" }]}
+                  onPress={() => setAddWalkinOpen(false)}
+                >
+                  <Text style={styles.actionSecondaryText}>Cancel</Text>
+                </Pressable>
+                <Pressable
+                  style={[styles.actionBtn, styles.actionPrimary, { flex: 1, alignItems: "center" }]}
+                  onPress={handleAddWalkin}
+                >
+                  <Text style={styles.actionPrimaryText}>Issue Token</Text>
+                </Pressable>
+              </View>
             </View>
-          </View>
-        </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Register Patient Modal */}
       <Modal visible={addPatientOpen} transparent animationType="fade">
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalSheet}>
-            <Text style={styles.modalTitle}>Register New Patient</Text>
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Full name"
-              placeholderTextColor={colors.textSoft}
-              value={newPatientName}
-              onChangeText={setNewPatientName}
-            />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Date of birth (YYYY-MM-DD)"
-              placeholderTextColor={colors.textSoft}
-              value={newPatientDob}
-              onChangeText={setNewPatientDob}
-            />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Phone number (optional)"
-              placeholderTextColor={colors.textSoft}
-              value={newPatientPhone}
-              onChangeText={setNewPatientPhone}
-            />
-            <View style={styles.genderRow}>
-              {(["Female", "Male", "Other"] as const).map((g) => (
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={styles.modalBackdrop}
+        >
+          <ScrollView
+            contentContainerStyle={styles.modalScroll}
+            keyboardShouldPersistTaps="handled"
+            bounces={false}
+          >
+            <View style={styles.modalSheet}>
+              <Text style={styles.modalTitle}>Register New Patient</Text>
+              <TextInput
+                style={styles.searchInput}
+                placeholder="Full name"
+                placeholderTextColor={colors.textSoft}
+                value={newPatientName}
+                onChangeText={setNewPatientName}
+              />
+              <TextInput
+                style={styles.searchInput}
+                placeholder="Date of birth (YYYY-MM-DD)"
+                placeholderTextColor={colors.textSoft}
+                value={newPatientDob}
+                onChangeText={setNewPatientDob}
+              />
+              <TextInput
+                style={styles.searchInput}
+                placeholder="Phone number (optional)"
+                placeholderTextColor={colors.textSoft}
+                keyboardType="phone-pad"
+                value={newPatientPhone}
+                onChangeText={setNewPatientPhone}
+              />
+              <View style={styles.genderRow}>
+                {(["Female", "Male", "Other"] as const).map((g) => (
+                  <Pressable
+                    key={g}
+                    onPress={() => setNewPatientGender(g)}
+                    style={[styles.chip, newPatientGender === g && styles.chipActive]}
+                  >
+                    <Text style={[styles.chipText, newPatientGender === g && styles.chipTextActive]}>
+                      {g}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+              <View style={styles.modalBtnRow}>
                 <Pressable
-                  key={g}
-                  onPress={() => setNewPatientGender(g)}
-                  style={[styles.chip, newPatientGender === g && styles.chipActive]}
+                  style={[styles.actionBtn, styles.actionSecondary, { flex: 1, alignItems: "center" }]}
+                  onPress={() => setAddPatientOpen(false)}
                 >
-                  <Text style={[styles.chipText, newPatientGender === g && styles.chipTextActive]}>
-                    {g}
-                  </Text>
+                  <Text style={styles.actionSecondaryText}>Cancel</Text>
                 </Pressable>
-              ))}
+                <Pressable
+                  style={[styles.actionBtn, styles.actionPrimary, { flex: 1, alignItems: "center" }]}
+                  onPress={handleAddPatient}
+                >
+                  <Text style={styles.actionPrimaryText}>Register</Text>
+                </Pressable>
+              </View>
             </View>
-            <View style={styles.modalBtnRow}>
-              <Pressable
-                style={[styles.actionBtn, styles.actionSecondary, { flex: 1, alignItems: "center" }]}
-                onPress={() => setAddPatientOpen(false)}
-              >
-                <Text style={styles.actionSecondaryText}>Cancel</Text>
-              </Pressable>
-              <Pressable
-                style={[styles.actionBtn, styles.actionPrimary, { flex: 1, alignItems: "center" }]}
-                onPress={handleAddPatient}
-              >
-                <Text style={styles.actionPrimaryText}>Register</Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -998,6 +1019,9 @@ const styles = StyleSheet.create({
   modalBackdrop: {
     flex: 1,
     backgroundColor: "rgba(9, 29, 39, 0.55)",
+  },
+  modalScroll: {
+    flexGrow: 1,
     justifyContent: "flex-end",
     padding: 16,
   },
