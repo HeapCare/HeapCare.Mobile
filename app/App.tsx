@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { Platform } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { AppState, Platform } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import * as AuthSession from "expo-auth-session";
 import * as WebBrowser from "expo-web-browser";
@@ -18,6 +18,8 @@ import {
 } from "./src/auth/tokenStorage";
 import { ResponsiveShell, type NavTab } from "./src/components/ResponsiveShell";
 import { SplashLoader } from "./src/components/SplashLoader";
+import { BiometricLockOverlay } from "./src/components/BiometricLockOverlay";
+import { defaultBiometricLockPolicy, shouldRequireBiometricUnlock } from "./src/auth/biometricLock";
 import { appConfig } from "./src/config/env";
 import { LoginScreen } from "./src/screens/LoginScreen";
 import {
@@ -50,6 +52,23 @@ export default function App() {
   const [booting, setBooting] = useState(true);
   const [loading, setLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [isLocked, setIsLocked] = useState(false);
+  const lastActiveRef = useRef(Date.now());
+
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "background" || nextState === "inactive") {
+        lastActiveRef.current = Date.now();
+      } else if (nextState === "active" && session) {
+        const shouldLock = shouldRequireBiometricUnlock(
+          { ...defaultBiometricLockPolicy, enabled: true },
+          lastActiveRef.current
+        );
+        if (shouldLock) setIsLocked(true);
+      }
+    });
+    return () => sub.remove();
+  }, [session]);
 
   const discovery = AuthSession.useAutoDiscovery(appConfig.oidcAuthority);
   const redirectUri =
@@ -203,6 +222,25 @@ export default function App() {
           error={authError}
           onSignIn={() => void handleSignIn()}
           onStartPreview={handleStartPreview}
+        />
+      </SafeAreaProvider>
+    );
+  }
+
+  if (isLocked) {
+    return (
+      <SafeAreaProvider>
+        <StatusBar style="light" />
+        <BiometricLockOverlay
+          userLabel={session?.email ?? "HeapCare"}
+          onUnlock={() => {
+            lastActiveRef.current = Date.now();
+            setIsLocked(false);
+          }}
+          onSignOut={() => {
+            setIsLocked(false);
+            void handleSignOut();
+          }}
         />
       </SafeAreaProvider>
     );
