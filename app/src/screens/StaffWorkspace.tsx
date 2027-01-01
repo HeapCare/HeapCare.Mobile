@@ -31,6 +31,9 @@ import {
   previewQueue,
 } from "../data/previewData";
 import { colors, useResponsiveLayout } from "../theme/tokens";
+import { OfflineQueueCache } from "../storage/offlineQueueCache";
+
+const queueCache = new OfflineQueueCache<QueueItemSummary>();
 
 export type StaffTabKey = "queue" | "appointments" | "patients" | "billing";
 
@@ -154,7 +157,9 @@ export function StaffWorkspace({
       const hospitalId = session.hospitalId;
       try {
         if (activeTab === "queue") {
-          setQueue(await listQueue(session, hospitalId));
+          const items = await listQueue(session, hospitalId);
+          setQueue(items);
+          queueCache.save(hospitalId, items);
         } else if (activeTab === "appointments") {
           setAppointments(await listAppointments(session, hospitalId));
         } else if (activeTab === "patients") {
@@ -165,6 +170,15 @@ export function StaffWorkspace({
           setInvoices(await listInvoices(session, hospitalId));
         }
       } catch (err) {
+        if (activeTab === "queue") {
+          const cached = queueCache.get(hospitalId);
+          if (cached) {
+            setQueue(cached.items);
+            const ageMin = Math.max(1, Math.round((Date.now() - cached.savedAtMs) / 60000));
+            setError(`Offline — showing cached queue from ${ageMin}m ago.`);
+            return;
+          }
+        }
         setError(err instanceof Error ? err.message : "Could not load hospital data.");
       } finally {
         setLoading(false);
