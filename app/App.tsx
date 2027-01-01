@@ -20,6 +20,7 @@ import { ResponsiveShell, type NavTab } from "./src/components/ResponsiveShell";
 import { SplashLoader } from "./src/components/SplashLoader";
 import { BiometricLockOverlay } from "./src/components/BiometricLockOverlay";
 import { defaultBiometricLockPolicy, shouldRequireBiometricUnlock } from "./src/auth/biometricLock";
+import { attemptBiometricUnlock } from "./src/auth/nativeBiometrics";
 import { appConfig } from "./src/config/env";
 import { LoginScreen } from "./src/screens/LoginScreen";
 import {
@@ -234,8 +235,12 @@ export default function App() {
         <BiometricLockOverlay
           userLabel={session?.email ?? "HeapCare"}
           onUnlock={() => {
-            lastActiveRef.current = Date.now();
-            setIsLocked(false);
+            void attemptBiometricUnlock().then((res) => {
+              if (res.unlocked) {
+                lastActiveRef.current = Date.now();
+                setIsLocked(false);
+              }
+            });
           }}
           onSignOut={() => {
             setIsLocked(false);
