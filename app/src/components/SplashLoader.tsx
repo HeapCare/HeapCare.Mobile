@@ -1,13 +1,17 @@
 import React, { useEffect, useRef } from "react";
-import { Animated, Easing, StyleSheet, Text, View } from "react-native";
+import { Animated, Easing, Pressable, StyleSheet, Text, View } from "react-native";
 import { colors } from "../theme/tokens";
 import { BrandMark } from "./BrandMark";
 
 interface SplashLoaderProps {
   message?: string;
+  onCancel?: () => void;
 }
 
-export function SplashLoader({ message = "Starting HeapCare workspace..." }: SplashLoaderProps) {
+export function SplashLoader({
+  message = "Starting HeapCare workspace...",
+  onCancel,
+}: SplashLoaderProps) {
   const pulse = useRef(new Animated.Value(0.88)).current;
   const spin = useRef(new Animated.Value(0)).current;
 
@@ -64,6 +68,11 @@ export function SplashLoader({ message = "Starting HeapCare workspace..." }: Spl
       <View style={styles.loaderArea}>
         <Animated.View style={[styles.spinner, { transform: [{ rotate }] }]} />
         <Text style={styles.message}>{message}</Text>
+        {onCancel && (
+          <Pressable onPress={onCancel} style={styles.cancelBtn}>
+            <Text style={styles.cancelText}>Cancel</Text>
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -115,5 +124,21 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: "#9ec0cf",
     fontWeight: "500",
+    textAlign: "center",
+    maxWidth: 320,
+    lineHeight: 19,
+  },
+  cancelBtn: {
+    marginTop: 10,
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(158, 192, 207, 0.35)",
+  },
+  cancelText: {
+    color: "#9ec0cf",
+    fontSize: 13,
+    fontWeight: "600",
   },
 });

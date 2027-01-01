@@ -52,6 +52,8 @@ export default function App() {
   const [patientTab, setPatientTab] = useState<PatientTabKey>("visits");
   const [booting, setBooting] = useState(true);
   const [loading, setLoading] = useState(false);
+  const [pendingSignIn, setPendingSignIn] = useState(false);
+  const [waitSeconds, setWaitSeconds] = useState(0);
   const [authError, setAuthError] = useState<string | null>(null);
   const [isLocked, setIsLocked] = useState(false);
   const lastActiveRef = useRef(Date.now());
@@ -171,15 +173,43 @@ export default function App() {
     })();
   }, [discovery, redirectUri, request, response]);
 
-  const handleSignIn = async () => {
-    setAuthError(null);
-    if (!request) {
-      setAuthError(
-        "OIDC discovery is still loading or auth.heapcare.in is unreachable. You can also try Staff or Patient Preview."
-      );
+  useEffect(() => {
+    if (!pendingSignIn) {
+      setWaitSeconds(0);
       return;
     }
+    const timer = setInterval(() => {
+      setWaitSeconds((prev) => {
+        const next = prev + 1;
+        if (next >= 65) {
+          setPendingSignIn(false);
+          setLoading(false);
+          setAuthError(
+            "auth.heapcare.in took too long to respond. Please check your connection and tap Sign in again."
+          );
+        }
+        return next;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [pendingSignIn]);
+
+  useEffect(() => {
+    if (!pendingSignIn || !request) return;
+    setPendingSignIn(false);
+    void promptAsync().catch((err) => {
+      setAuthError(err instanceof Error ? err.message : "Could not launch sign-in.");
+      setLoading(false);
+    });
+  }, [pendingSignIn, promptAsync, request]);
+
+  const handleSignIn = async () => {
+    setAuthError(null);
     setLoading(true);
+    if (!request) {
+      setPendingSignIn(true);
+      return;
+    }
     await promptAsync();
   };
 
@@ -206,10 +236,20 @@ export default function App() {
   }
 
   if (loading && !session && !isDemoMode) {
+    const loaderMessage =
+      waitSeconds >= 10
+        ? `Waking up auth.heapcare.in (${waitSeconds}s) — first sign-in can take up to a minute...`
+        : "Connecting securely to auth.heapcare.in...";
     return (
       <SafeAreaProvider>
         <StatusBar style="light" />
-        <SplashLoader message="Signing in securely..." />
+        <SplashLoader
+          message={loaderMessage}
+          onCancel={() => {
+            setPendingSignIn(false);
+            setLoading(false);
+          }}
+        />
       </SafeAreaProvider>
     );
   }
